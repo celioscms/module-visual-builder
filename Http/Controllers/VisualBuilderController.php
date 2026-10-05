@@ -2,7 +2,7 @@
 
 namespace Modules\VisualBuilder\Http\Controllers;
 
-use App\Models\Page;
+use Celios\Core\Models\Page;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -23,7 +23,7 @@ class VisualBuilderController extends Controller
 
         // Extract draft content or fallback to published content
         $initialBlocks = $page->draft_content ?? $page->content ?? [];
-        if (!is_array($initialBlocks)) {
+        if (! is_array($initialBlocks)) {
             $initialBlocks = [];
         }
 
@@ -36,7 +36,7 @@ class VisualBuilderController extends Controller
                 'slug' => $page->getTranslations('slug'),
                 'type' => $page->type?->value ?? 'standard',
                 'is_visible' => (bool) $page->is_visible,
-                'has_draft' => !empty($page->draft_content),
+                'has_draft' => ! empty($page->draft_content),
                 'updated_at' => $page->updated_at?->toISOString(),
             ],
             'initialBlocks' => $initialBlocks,
