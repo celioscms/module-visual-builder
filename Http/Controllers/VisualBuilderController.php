@@ -11,8 +11,23 @@ use Inertia\Response;
 
 class VisualBuilderController extends Controller
 {
+    protected function authorizeAccess(): void
+    {
+        $user = auth()->user();
+
+        if ($user && method_exists($user, 'hasRole') && ($user->hasRole('super_admin') || $user->hasRole('super-admin'))) {
+            return;
+        }
+
+        if (! \Celios\Core\Services\ModuleManager::isEnabled('visual_builder')) {
+            abort(403, 'Visual Builder module is currently disabled.');
+        }
+    }
+
     public function edit(Page $page): Response
     {
+        $this->authorizeAccess();
+
         $locales = config('locales.available', [
             'sr' => 'Srpski',
             'en' => 'English',
@@ -55,6 +70,8 @@ class VisualBuilderController extends Controller
 
     public function saveDraft(Request $request, Page $page): JsonResponse
     {
+        $this->authorizeAccess();
+
         $validated = $request->validate([
             'blocks' => 'present|array',
             'note' => 'nullable|string|max:255',
@@ -73,6 +90,8 @@ class VisualBuilderController extends Controller
 
     public function publish(Request $request, Page $page): JsonResponse
     {
+        $this->authorizeAccess();
+
         $validated = $request->validate([
             'blocks' => 'nullable|array',
             'note' => 'nullable|string|max:255',
