@@ -3,38 +3,55 @@
 namespace Modules\VisualBuilder\Http\Controllers;
 
 use Celios\Core\Models\Page;
+use Celios\Core\Services\ModuleManager;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
+use Illuminate\Support\Facades\Gate;
 use Inertia\Inertia;
 use Inertia\Response;
+use Modules\VisualBuilder\VisualBuilderServiceProvider;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class VisualBuilderController extends Controller
 {
-    protected function authorizeAccess(): void
+    protected function authorizeAccess(Page $page): void
     {
         $user = auth()->user();
 
-        if ($user && method_exists($user, 'hasRole') && ($user->hasRole('super_admin') || $user->hasRole('super-admin'))) {
-            return;
+        if (! $user) {
+            abort(401, 'Unauthenticated.');
         }
 
-        if (! \Celios\Core\Services\ModuleManager::isEnabled('visual_builder')) {
+        $isSuperAdmin = method_exists($user, 'hasRole')
+            && ($user->hasRole('super_admin') || $user->hasRole('super-admin'));
+
+        if (! $isSuperAdmin && ! ModuleManager::isEnabled('visual_builder')) {
             abort(403, 'Visual Builder module is currently disabled.');
+        }
+
+        if (! $isSuperAdmin && ! Gate::forUser($user)->allows('update', $page)) {
+            abort(403, 'You do not have permission to edit this page.');
         }
     }
 
     public function edit(Page $page): Response
     {
-        $this->authorizeAccess();
+        $this->authorizeAccess($page);
 
-        $locales = config('locales.available', [
-            'sr' => 'Srpski',
-            'en' => 'English',
-            'it' => 'Italiano',
-        ]);
+        Inertia::setRootView('visual-builder::app');
 
-        $defaultLocale = config('locales.default', 'sr');
+        $locales = function_exists('active_locales')
+            ? active_locales()
+            : config('locales.available', [
+                'sr' => 'Srpski',
+                'en' => 'English',
+                'it' => 'Italiano',
+            ]);
+
+        $defaultLocale = function_exists('default_locale')
+            ? default_locale()
+            : config('locales.default', 'sr');
 
         // Extract draft content or fallback to published content
         $initialBlocks = $page->draft_content ?? $page->content ?? [];
@@ -49,7 +66,7 @@ class VisualBuilderController extends Controller
                 'id' => $page->id,
                 'title' => $page->getTranslations('title'),
                 'slug' => $page->getTranslations('slug'),
-                'type' => $page->type?->value ?? 'standard',
+                'type' => $page->type instanceof \BackedEnum ? $page->type->value : 'standard',
                 'is_visible' => (bool) $page->is_visible,
                 'has_draft' => ! empty($page->draft_content),
                 'updated_at' => $page->updated_at?->toISOString(),
@@ -70,7 +87,7 @@ class VisualBuilderController extends Controller
 
     public function saveDraft(Request $request, Page $page): JsonResponse
     {
-        $this->authorizeAccess();
+        $this->authorizeAccess($page);
 
         $validated = $request->validate([
             'blocks' => 'present|array',
@@ -90,7 +107,7 @@ class VisualBuilderController extends Controller
 
     public function publish(Request $request, Page $page): JsonResponse
     {
-        $this->authorizeAccess();
+        $this->authorizeAccess($page);
 
         $validated = $request->validate([
             'blocks' => 'nullable|array',
@@ -111,6 +128,28 @@ class VisualBuilderController extends Controller
             'success' => $published,
             'message' => $published ? 'Page successfully published!' : 'No draft content to publish.',
             'public_url' => $page->getUrl(app()->getLocale()),
+        ]);
+    }
+
+    /**
+     * Serve the precompiled self-contained Visual Builder bundle when assets are not published to public/.
+     */
+    public function asset(string $asset): BinaryFileResponse
+    {
+        $allowed = [
+            'visual-builder.js' => 'application/javascript; charset=UTF-8',
+            'visual-builder.css' => 'text/css; charset=UTF-8',
+        ];
+
+        abort_unless(array_key_exists($asset, $allowed), 404);
+
+        $filePath = VisualBuilderServiceProvider::distPath($asset);
+        abort_unless(is_file($filePath), 404);
+
+        return response()->file($filePath, [
+            'Content-Type' => $allowed[$asset],
+            'Cache-Control' => 'public, max-age=31536000, immutable',
+            'X-Content-Type-Options' => 'nosniff',
         ]);
     }
 
@@ -223,14 +262,14 @@ class VisualBuilderController extends Controller
                 'icon' => 'person',
                 'description' => 'Author profile and personal story with avatar and social links.',
                 'default_data' => [
-                    'author_name' => 'Filip V.',
-                    'author_role' => 'Full-stack Developer & UI Arhitekta',
-                    'author_location' => 'Beograd, Srbija',
-                    'author_email' => 'filip@celios.io',
-                    'photo_url' => 'https://lh3.googleusercontent.com/aida/AEtjO1UU1cY31xFr14rSP0jI718ew9dhGfi6yJolDgQ_8AIxsjp2a3xkkN6yOKqbhVCLm0dflK0rbwxIw3y1Z866K6Nnu8E0eUQUC7wTrParVz4K6uNsjTNloRRLDvMJaFbG9Wtz3v1K-6UsZOdqx9YI109M5KZNCOMbqwQvnTCvlLhCE8WY-IO3670lKXgfkus3QJFiycEkhWCroXmDOw65fEE9MReqRXyrq_fuVbY9ijLVZRASocFv2L1cxg0',
+                    'author_name' => 'Author Name',
+                    'author_role' => 'Role / Title',
+                    'author_location' => 'City, Country',
+                    'author_email' => 'author@example.com',
+                    'photo_url' => '',
                     'section_tag' => ['sr' => 'O Autoru', 'en' => 'About Author', 'it' => 'Sull\'Autore'],
-                    'section_heading' => ['sr' => 'Zašto sam napravio Celios CMS?', 'en' => 'Why did I build Celios CMS?', 'it' => 'Perché ho creato Celios CMS?'],
-                    'story_paragraph_1' => ['sr' => 'Spojio sam eleganciju Filament administracije sa čistim Tailwind komponentama.', 'en' => 'I combined Filament elegance with clean Tailwind components.', 'it' => 'Ho combinato l\'eleganza di Filament con i componenti Tailwind.'],
+                    'section_heading' => ['sr' => 'Upoznajte autora', 'en' => 'Meet the Author', 'it' => 'Scopri l\'autore'],
+                    'story_paragraph_1' => ['sr' => 'Dodajte kratku biografiju autora.', 'en' => 'Add a short author biography here.', 'it' => 'Aggiungi qui una breve biografia dell\'autore.'],
                 ],
             ],
         ];

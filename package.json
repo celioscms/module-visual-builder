@@ -1,0 +1,21 @@
+{
+    "name": "@celios/visual-builder",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "build": "vite build --config vite.config.js"
+    },
+    "dependencies": {
+        "@inertiajs/vue3": "^2.0.0",
+        "axios": "^1.12.0",
+        "sortablejs": "^1.15.7",
+        "vue": "^3.4.0",
+        "vuedraggable": "^4.1.0"
+    },
+    "devDependencies": {
+        "@tailwindcss/postcss": "^4.0.0",
+        "@vitejs/plugin-vue": "^6.0.0",
+        "tailwindcss": "^4.0.0",
+        "vite": "^8.0.0"
+    }
+}
